@@ -59,6 +59,17 @@ describe('panel del administrador', () => {
     expect(screen.getByRole('link', { name: 'Administración' })).toBeInTheDocument()
   })
 
+    it('muestra cada parametro por su descripcion y no por su nombre interno', async () => {
+    conRol('administrador', {
+      'GET /admin/indicadores': () => respuestaJson(INDICADORES),
+      'GET /admin/parametros': () => respuestaJson(PARAMETROS),
+    })
+    abrirEn('/admin')
+
+    expect(await screen.findByLabelText(/Tokens gratis que se entregan cada semana/)).toBeInTheDocument()
+    expect(screen.queryByText('tokens_gratis_semanales')).not.toBeInTheDocument()
+  })
+
   it('guarda un parametro cambiado', async () => {
     const fetchFalso = conRol('administrador', {
       'GET /admin/indicadores': () => respuestaJson(INDICADORES),
@@ -74,7 +85,7 @@ describe('panel del administrador', () => {
     await usuario.type(campo, '12')
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }))
 
-    expect(await screen.findByText('Se guardó tokens_gratis_semanales: ahora vale 12.')).toBeInTheDocument()
+    expect(await screen.findByText('Se guardó "Tokens gratis que se entregan cada semana": ahora vale 12.')).toBeInTheDocument()
     const [, opciones] = fetchFalso.mock.calls.find(([, op]) => op.method === 'PUT')
     expect(JSON.parse(opciones.body)).toEqual({ valor: 12 })
   })

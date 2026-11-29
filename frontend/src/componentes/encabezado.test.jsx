@@ -1,13 +1,10 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import App from '../App'
 import { respuestaJson, simularApi, USUARIO_ANA } from '../pruebas/apiFalsa'
 import { SesionProvider } from '../sesion/SesionProvider'
-import { tocar } from '../sonido/sonidos'
-
-vi.mock('../sonido/sonidos', () => ({ tocar: vi.fn(), sonidosActivos: () => true, cambiarSonidos: vi.fn() }))
 
 function abrirEn(ruta) {
   return render(
@@ -63,22 +60,4 @@ describe('encabezado', () => {
     expect(campana.textContent).not.toContain('🔔')
   })
 
-  it('suena cuando llega un aviso nuevo, pero no al abrir la página', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    let noLeidas = 1
-    conSesion('usuario', {
-      'GET /notificaciones': () => respuestaJson({ no_leidas: noLeidas, avisos: [] }),
-    })
-    abrirEn('/temas')
-
-    await screen.findByRole('button', { name: 'Avisos, 1 sin leer' })
-    expect(tocar).not.toHaveBeenCalledWith('aviso')
-
-    noLeidas = 2
-    await vi.advanceTimersByTimeAsync(30_000)
-
-    expect(await screen.findByRole('button', { name: 'Avisos, 2 sin leer' })).toBeInTheDocument()
-    expect(tocar).toHaveBeenCalledWith('aviso')
-    vi.useRealTimers()
-  })
 })

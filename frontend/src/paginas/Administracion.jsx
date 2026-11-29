@@ -39,7 +39,6 @@ function FilaParametro({ parametro, alGuardar }) {
     <form onSubmit={guardar} className="flex flex-wrap items-center gap-3 py-2">
       <label htmlFor={`param-${parametro.nombre}`} className="mr-auto min-w-60 text-sm">
         {parametro.descripcion ?? parametro.nombre}
-        <span className="block font-reloj text-xs text-tinta/65">{parametro.nombre}</span>
       </label>
       <input
         id={`param-${parametro.nombre}`}
@@ -84,7 +83,7 @@ export function Administracion() {
     try {
       const actualizado = await cambiarParametro(token, nombre, valor)
       setParametros((lista) => lista.map((p) => (p.nombre === nombre ? actualizado : p)))
-      setMensaje({ tipo: 'exito', texto: `Se guardó ${nombre}: ahora vale ${actualizado.valor}.` })
+      setMensaje({ tipo: 'exito', texto: `Se guardó "${actualizado.descripcion ?? nombre}": ahora vale ${actualizado.valor}.` })
     } catch (e) {
       setMensaje({ tipo: 'error', texto: e.message })
     }
