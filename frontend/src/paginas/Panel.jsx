@@ -1,10 +1,21 @@
+import { useCallback, useEffect, useState } from 'react'
+import { obtenerPerfil } from '../api/perfiles'
+import { obtenerSesiones } from '../api/sesiones'
+import { obtenerEnviadas, obtenerRecibidas, responderSolicitud } from '../api/solicitudes'
 import { useSaldo } from '../saldo/useSaldo'
 import { useSesion } from '../sesion/useSesion'
 import { TarjetaVideo } from '../componentes/TarjetaVideo'
+import { Avatar } from '../componentes/ui/Avatar'
 import { Aviso } from '../componentes/ui/Aviso'
-import { BotonEnlace } from '../componentes/ui/Boton'
+import { Boton, BotonEnlace } from '../componentes/ui/Boton'
 import { Tarjeta } from '../componentes/ui/Tarjeta'
-import { diasHasta, plural } from '../utilidades/formato'
+import { diasHasta, plural, tiempoRestante } from '../utilidades/formato'
+
+// Cada cuanto se vuelven a pedir las solicitudes pendientes.
+const MILISEGUNDOS_ENTRE_REVISIONES = 15_000
+
+// Cuantas sesiones se muestran en "Lo último que hiciste".
+const SESIONES_RECIENTES = 3
 
 function TarjetaGratis({ saldo }) {
   const lotes = saldo.lotes.filter((lote) => lote.tipo_saldo === 'gratis')
@@ -60,21 +71,197 @@ function TarjetaPagados({ saldo }) {
   )
 }
 
+// Una solicitud pendiente: la que te enviaron o la que enviaste.
+function FilaEspera({ solicitud, rol, segundosPasados, alResponder, ocupada }) {
+  const recibida = rol === 'tutor'
+  const otra = recibida ? solicitud.aprendiz : solicitud.tutor
+  const restantes = Math.max(0, solicitud.segundos_restantes - segundosPasados)
+  const precio = plural(solicitud.precio_bloque, 'token', 'tokens')
+
+  // En vivo los tokens quedan retenidos al enviar; diferida se retiene recien al aceptar
+  const detalle = recibida
+    ? `“${solicitud.mensaje}”`
+    : solicitud.modalidad === 'en_vivo'
+      ? `${solicitud.tema_nombre} · ${plural(solicitud.precio_bloque, 'token retenido', 'tokens retenidos')}`
+      : `${solicitud.tema_nombre} · ${precio} por bloque`
+
+  return (
+    <Tarjeta como="article" className="flex flex-wrap items-center gap-4 px-5 py-4">
+      <Avatar nombre={otra.nombre_visible} color={recibida ? 'celeste' : 'gris'} />
+      <div className="mr-auto min-w-0">
+        <h3 className="text-[15px]">
+          {recibida
+            ? `${otra.nombre_visible} te pidió ayuda con ${solicitud.tema_nombre}`
+            : `Le escribiste a ${otra.nombre_visible}`}
+        </h3>
+        <p className="truncate text-xs text-tinta/65">{detalle}</p>
+      </div>
+      <div className="text-right">
+        <p className="font-reloj text-lg font-semibold">{tiempoRestante(restantes)}</p>
+        <p className="text-[11px] text-tinta/65">{recibida ? 'para responder' : 'restante'}</p>
+      </div>
+      {recibida ? (
+        <Boton tamano="chico" disabled={ocupada} onClick={() => alResponder(solicitud, 'aceptar')}>
+          Aceptar · {precio}
+        </Boton>
+      ) : (
+        <Boton
+          tamano="chico"
+          variante="secundario"
+          disabled={ocupada}
+          onClick={() => alResponder(solicitud, 'cancelar')}
+        >
+          Cancelar
+        </Boton>
+      )}
+    </Tarjeta>
+  )
+}
+
+// Ultimas sesiones con cobro: lo que pagaste en negativo y lo que ganaste en positivo.
+function UltimasSesiones({ sesiones, usuarioId }) {
+  if (sesiones.length === 0) {
+    return (
+      <Tarjeta className="p-5 text-sm text-tinta/65">
+        Todavía no tienes sesiones. Cuando ayudes a alguien o te ayuden, aparecen aquí.
+      </Tarjeta>
+    )
+  }
+
+  return (
+    <Tarjeta className="divide-y divide-niebla px-5 py-1">
+      {sesiones.map((sesion) => {
+        const soyTutor = sesion.tutor.id === usuarioId
+        const otra = soyTutor ? sesion.aprendiz : sesion.tutor
+        const tokens = sesion.precio_bloque * sesion.bloques_cobrados
+        return (
+          <div key={sesion.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 py-3.5 sm:grid-cols-[1fr_1.2fr_auto]">
+            <p className="text-sm font-semibold">{otra.nombre_visible}</p>
+            <p className="col-start-1 text-xs text-tinta/65 sm:col-start-auto sm:text-sm">
+              {sesion.tema_nombre} · {plural(sesion.bloques_cobrados, 'bloque', 'bloques')}
+            </p>
+            <p
+              className={`col-start-2 row-span-2 row-start-1 font-reloj text-sm font-semibold sm:col-start-auto sm:row-span-1 ${soyTutor ? 'text-oceano' : ''}`}
+            >
+              {soyTutor ? `+${tokens}` : `−${tokens}`}
+            </p>
+          </div>
+        )
+      })}
+    </Tarjeta>
+  )
+}
+
+// Reputacion propia, la misma que ven los demas en el perfil publico.
+function TarjetaReputacion({ perfil }) {
+  return (
+    <Tarjeta>
+      <h2 className="mb-1.5 text-[15px]">Cómo te ven</h2>
+      {perfil.total_evaluaciones === 0 ? (
+        <p className="text-[12.5px] text-tinta/65">
+          Todavía no tienes valoraciones. Aparecen cuando alguien califica una sesión contigo.
+        </p>
+      ) : (
+        <p className="flex items-baseline gap-2">
+          <span className="font-titulo text-[34px] leading-none font-extrabold">
+            {Number(perfil.reputacion_promedio).toFixed(1).replace('.', ',')}
+          </span>
+          <span className="text-xs text-tinta/65">· {plural(perfil.total_evaluaciones, 'valoración', 'valoraciones')}</span>
+        </p>
+      )}
+    </Tarjeta>
+  )
+}
+
+const MENSAJES = {
+  aceptar: 'Aceptaste. La sala ya está abierta en Sesiones: tienen 5 minutos para conectarse.',
+  cancelar: 'Cancelaste la solicitud. Tus tokens retenidos ya volvieron.',
+}
+
 // Inicio de quien tiene sesion.
 export function Panel() {
-  const { usuario } = useSesion()
-  const { saldo } = useSaldo()
+  const { usuario, token } = useSesion()
+  const { saldo, actualizar } = useSaldo()
+  const activa = usuario.estado_cuenta === 'activa'
   const primerNombre = usuario.nombre_visible.split(' ')[0]
+
+  const [recibidas, setRecibidas] = useState([])
+  const [enviadas, setEnviadas] = useState([])
+  const [sesiones, setSesiones] = useState(null)
+  const [perfil, setPerfil] = useState(null)
+  const [segundosPasados, setSegundosPasados] = useState(0)
+  const [ocupada, setOcupada] = useState(null)
+  const [mensaje, setMensaje] = useState(null)
+
+  // Solo las pendientes: las demas se revisan en Solicitudes.
+  const cargarSolicitudes = useCallback(
+    () =>
+      Promise.all([obtenerRecibidas(token), obtenerEnviadas(token)]).then(([nuevasRecibidas, nuevasEnviadas]) => {
+        setRecibidas(nuevasRecibidas.filter((s) => s.estado === 'pendiente'))
+        setEnviadas(nuevasEnviadas.filter((s) => s.estado === 'pendiente'))
+        setSegundosPasados(0)
+      }),
+    [token],
+  )
+
+  const cargarSesiones = useCallback(
+    () =>
+      obtenerSesiones(token).then((lista) =>
+        setSesiones(lista.filter((s) => s.estado === 'terminada' && s.bloques_cobrados > 0).slice(0, SESIONES_RECIENTES)),
+      ),
+    [token],
+  )
+
+  // Una cuenta sin confirmar todavia no puede consultar nada de esto.
+  // Si algo falla, el inicio se muestra igual con lo que haya.
+  useEffect(() => {
+    if (!activa) return undefined
+    const revisar = () => cargarSolicitudes().catch(() => {})
+    revisar()
+    cargarSesiones().catch(() => setSesiones([]))
+    obtenerPerfil(usuario.id)
+      .then(setPerfil)
+      .catch(() => {})
+    const revision = setInterval(revisar, MILISEGUNDOS_ENTRE_REVISIONES)
+    return () => clearInterval(revision)
+  }, [activa, cargarSolicitudes, cargarSesiones, usuario.id])
+
+  // El tiempo lo calcula el servidor; aca solo se descuenta entre una revision y otra.
+  useEffect(() => {
+    const reloj = setInterval(() => setSegundosPasados((s) => s + 1), 1000)
+    return () => clearInterval(reloj)
+  }, [])
+
+  async function responder(solicitud, accion) {
+    setMensaje(null)
+    setOcupada(solicitud.id)
+    try {
+      await responderSolicitud(token, solicitud.id, accion)
+      setMensaje({ tipo: 'exito', texto: MENSAJES[accion] })
+      await Promise.all([cargarSolicitudes(), actualizar()])
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: e.message })
+    } finally {
+      setOcupada(null)
+    }
+  }
+
+  const bajada =
+    recibidas.length > 0
+      ? `${plural(recibidas.length, 'solicitud espera', 'solicitudes esperan')} tu respuesta · los tokens gratuitos se renuevan cada lunes`
+      : 'Los tokens gratuitos se renuevan cada lunes.'
+  const esperando = [
+    ...recibidas.map((solicitud) => ({ solicitud, rol: 'tutor' })),
+    ...enviadas.map((solicitud) => ({ solicitud, rol: 'aprendiz' })),
+  ]
 
   return (
     <section className="grid items-start gap-5 lg:grid-cols-[1fr_300px]">
       <div>
         <h1 className="text-[31px] leading-tight">Hola {primerNombre}, ¿qué duda resolvemos hoy?</h1>
-        <p className="mt-1 mb-5 text-sm text-tinta/65">Los tokens gratuitos se renuevan cada lunes.</p>
+        <p className="mt-1 mb-5 text-sm text-tinta/65">{bajada}</p>
 
-        {usuario.estado_cuenta !== 'activa' && (
-          <Aviso tipo="info">Confirma tu correo para ver tu saldo y empezar a usar Cachai.</Aviso>
-        )}
+        {!activa && <Aviso tipo="info">Confirma tu correo para ver tu saldo y empezar a usar Cachai.</Aviso>}
 
         {saldo && (
           <>
@@ -90,10 +277,56 @@ export function Panel() {
             )}
           </>
         )}
+
+        {activa && (
+          <>
+            <div className="mt-7 mb-3 flex items-baseline">
+              <h2 className="mr-auto text-[17px]">Te están esperando</h2>
+              <BotonEnlace to="/solicitudes" variante="claro" tamano="chico">
+                Ver solicitudes
+              </BotonEnlace>
+            </div>
+            {mensaje && (
+              <Aviso tipo={mensaje.tipo} className="mb-3">
+                {mensaje.texto}
+              </Aviso>
+            )}
+            {esperando.length === 0 ? (
+              <Tarjeta className="flex flex-wrap items-center gap-3 p-5">
+                <p className="mr-auto text-sm text-tinta/65">Nadie te está esperando ahora. ¿Tienes una duda?</p>
+                <BotonEnlace to="/buscar" tamano="chico">
+                  Buscar ayuda
+                </BotonEnlace>
+              </Tarjeta>
+            ) : (
+              <div className="grid gap-3">
+                {esperando.map(({ solicitud, rol }) => (
+                  <FilaEspera
+                    key={solicitud.id}
+                    solicitud={solicitud}
+                    rol={rol}
+                    segundosPasados={segundosPasados}
+                    alResponder={responder}
+                    ocupada={ocupada === solicitud.id}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="mt-7 mb-3 flex items-baseline">
+              <h2 className="mr-auto text-[17px]">Lo último que hiciste</h2>
+              <BotonEnlace to="/sesiones" variante="claro" tamano="chico">
+                Ver sesiones
+              </BotonEnlace>
+            </div>
+            {sesiones && <UltimasSesiones sesiones={sesiones} usuarioId={usuario.id} />}
+          </>
+        )}
       </div>
 
       <div className="flex flex-col gap-3.5">
         <TarjetaVideo />
+        {perfil && <TarjetaReputacion perfil={perfil} />}
         <Tarjeta variante="oceano">
           <h2 className="mb-1.5 text-[15px] text-white">Enseña lo que sabes</h2>
           <p className="mb-3.5 text-[12.5px] opacity-90">
