@@ -12,6 +12,16 @@ import { plural } from '../utilidades/formato'
  
 // Cada cuanto se vuelven a pedir las solicitudes para ver respuestas nuevas.
 const MILISEGUNDOS_ENTRE_REVISIONES = 15_000
+
+// Una aceptada sigue arriba este rato, mientras la sala esta abierta; despues pasa a cerradas.
+const MINUTOS_ACEPTADA_A_LA_VISTA = 30
+
+function estaAbierta(solicitud, ahora = Date.now()) {
+  if (solicitud.estado === 'pendiente') return true
+  if (solicitud.estado !== 'aceptada') return false
+  if (!solicitud.fecha_resolucion) return true
+  return ahora - new Date(solicitud.fecha_resolucion).getTime() < MINUTOS_ACEPTADA_A_LA_VISTA * 60_000
+}
  
 const ESTADOS = {
   pendiente: { texto: 'Pendiente', variante: 'celeste' },
@@ -160,8 +170,22 @@ export function Solicitudes() {
   }
  
   const secciones = [
-    { titulo: 'Recibidas', rol: 'tutor', lista: recibidas, vacia: 'Nadie te ha escrito todavía.' },
-    { titulo: 'Enviadas', rol: 'aprendiz', lista: enviadas, vacia: 'No has enviado solicitudes.' },
+    {
+      titulo: 'Recibidas',
+      rol: 'tutor',
+      lista: recibidas,
+      vacia: 'Nadie te ha escrito todavía.',
+      sinAbiertas: 'No tienes solicitudes por responder.',
+      tituloCerradas: 'Recibidas cerradas',
+    },
+    {
+      titulo: 'Enviadas',
+      rol: 'aprendiz',
+      lista: enviadas,
+      vacia: 'No has enviado solicitudes.',
+      sinAbiertas: 'No tienes solicitudes esperando respuesta.',
+      tituloCerradas: 'Enviadas cerradas',
+    },
   ]
  
   return (
@@ -172,27 +196,38 @@ export function Solicitudes() {
           {mensaje.texto}
         </Aviso>
       )}
-      {secciones.map((seccion) => (
-        <div key={seccion.rol} className="mb-8">
-          <h2 className="mb-3 text-base">{seccion.titulo}</h2>
-          {seccion.lista.length === 0 ? (
-            <p className="text-sm text-tinta/65">{seccion.vacia}</p>
-          ) : (
-            <div className="grid gap-3">
-              {seccion.lista.map((solicitud) => (
-                <TarjetaSolicitud
-                  key={solicitud.id}
-                  solicitud={solicitud}
-                  rol={seccion.rol}
-                  segundosPasados={segundosPasados}
-                  alResponder={responder}
-                  ocupada={ocupada === solicitud.id}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
+      {secciones.map((seccion) => {
+        const abiertas = seccion.lista.filter((solicitud) => estaAbierta(solicitud))
+        const cerradas = seccion.lista.filter((solicitud) => !estaAbierta(solicitud))
+        const tarjeta = (solicitud) => (
+          <TarjetaSolicitud
+            key={solicitud.id}
+            solicitud={solicitud}
+            rol={seccion.rol}
+            segundosPasados={segundosPasados}
+            alResponder={responder}
+            ocupada={ocupada === solicitud.id}
+          />
+        )
+        return (
+          <div key={seccion.rol} className="mb-8">
+            <h2 className="mb-3 text-base">{seccion.titulo}</h2>
+            {abiertas.length === 0 ? (
+              <p className="text-sm text-tinta/65">{seccion.lista.length === 0 ? seccion.vacia : seccion.sinAbiertas}</p>
+            ) : (
+              <div className="grid gap-3">{abiertas.map(tarjeta)}</div>
+            )}
+            {cerradas.length > 0 && (
+              <details className="mt-4">
+                <summary className="cursor-pointer text-sm font-semibold text-tinta/80">
+                  {seccion.tituloCerradas} ({cerradas.length})
+                </summary>
+                <div className="mt-3 grid gap-3">{cerradas.map(tarjeta)}</div>
+              </details>
+            )}
+          </div>
+        )
+      })}
     </section>
   )
 }
