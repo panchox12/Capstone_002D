@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { obtenerPerfil } from '../api/perfiles'
 import { enviarSolicitud } from '../api/solicitudes'
 import { FormularioSolicitud } from '../componentes/FormularioSolicitud'
+import { Reputacion } from '../componentes/Reputacion'
 import { Avatar } from '../componentes/ui/Avatar'
 import { Aviso } from '../componentes/ui/Aviso'
 import { Boton, BotonEnlace } from '../componentes/ui/Boton'
@@ -12,32 +13,18 @@ import { useSaldo } from '../saldo/useSaldo'
 import { useSesion } from '../sesion/useSesion'
 import { plural } from '../utilidades/formato'
  
-// Igual al valor inicial de sesiones_minimas_para_estrellas.
-const MINIMO_VALORACIONES = 5
- 
-function Reputacion({ perfil }) {
-  if (perfil.total_evaluaciones < MINIMO_VALORACIONES) {
-    return <p className="text-[13px] text-tinta/65">Usuario nuevo</p>
-  }
-  const promedio = Number(perfil.reputacion_promedio).toFixed(1).replace('.', ',')
-  return (
-    <p className="text-[13px] text-tinta/65">
-      ★ {promedio} · {plural(perfil.total_evaluaciones, 'sesión valorada', 'sesiones valoradas')}
-    </p>
-  )
-}
- 
-function FilaHabilidad({ habilidad, perfil, puedePedir, visitante, alPedir }) {
+function CajaHabilidad({ habilidad, perfil, puedePedir, alPedir }) {
   const [abierta, setAbierta] = useState(false)
- 
+
+  // Con el formulario abierto, la caja ocupa el ancho completo
   return (
-    <li className="border-t border-tinta/10 py-4 first:border-t-0">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="mr-auto text-sm font-semibold">{habilidad.tema_nombre}</p>
-        <p className="text-sm">
-          <span className="font-extrabold">{plural(habilidad.precio_por_bloque, 'token', 'tokens')}</span> / bloque
-        </p>
-        {puedePedir && !abierta && (
+    <li className={`flex flex-col rounded-2xl border border-bruma p-4 ${abierta ? 'sm:col-span-2' : ''}`}>
+      <p className="text-sm font-semibold break-words">{habilidad.tema_nombre}</p>
+      <p className="mt-0.5 text-xs text-tinta/65">
+        {plural(habilidad.precio_por_bloque, 'token', 'tokens')} por bloque de 15 minutos
+      </p>
+      {puedePedir && !abierta && (
+        <div className="mt-auto pt-3">
           <Boton
             tamano="chico"
             onClick={() => setAbierta(true)}
@@ -45,13 +32,8 @@ function FilaHabilidad({ habilidad, perfil, puedePedir, visitante, alPedir }) {
           >
             Pedir ayuda
           </Boton>
-        )}
-        {visitante && (
-          <BotonEnlace to="/ingresar" tamano="chico" variante="secundario">
-            Ingresa para pedir ayuda
-          </BotonEnlace>
-        )}
-      </div>
+        </div>
+      )}
       {abierta && (
         <FormularioSolicitud
           tutorNombre={perfil.nombre_visible}
@@ -63,7 +45,7 @@ function FilaHabilidad({ habilidad, perfil, puedePedir, visitante, alPedir }) {
     </li>
   )
 }
- 
+
 // Publico: quien llega desde el buscador o desde un enlace ve al tutor antes de pedirle ayuda.
 export function PerfilPublico() {
   const { identificador } = useParams()
@@ -120,7 +102,7 @@ export function PerfilPublico() {
             <Ficha variante={perfil.en_linea ? 'celeste' : 'gris'}>{perfil.en_linea ? 'En línea' : 'Desconectado'}</Ficha>
           </div>
           <Reputacion perfil={perfil} />
-          {perfil.biografia && <p className="mt-3 text-sm whitespace-pre-line">{perfil.biografia}</p>}
+          {perfil.biografia && <p className="mt-3 text-sm break-words whitespace-pre-line">{perfil.biografia}</p>}
         </div>
         {propio && (
           <BotonEnlace to="/mi-cuenta" tamano="chico" variante="secundario">
@@ -135,18 +117,22 @@ export function PerfilPublico() {
           <p className="mt-3 text-sm text-tinta/65">Todavía no ofrece habilidades.</p>
         )}
         {perfil.habilidades.length > 0 && (
-          <ul className="mt-2">
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
             {perfil.habilidades.map((habilidad) => (
-              <FilaHabilidad
+              <CajaHabilidad
                 key={habilidad.id}
                 habilidad={habilidad}
                 perfil={perfil}
                 puedePedir={Boolean(usuario) && !propio}
-                visitante={!usuario}
                 alPedir={pedirAyuda}
               />
             ))}
           </ul>
+        )}
+        {!usuario && perfil.habilidades.length > 0 && (
+          <BotonEnlace to="/ingresar" state={{ desde: `/u/${identificador}` }} tamano="chico" className="mt-4">
+            Ingresa para pedir ayuda
+          </BotonEnlace>
         )}
       </Tarjeta>
     </section>
