@@ -5,10 +5,8 @@ import { Bloqueados } from '../componentes/Bloqueados'
 import { MiPerfil } from '../componentes/MiPerfil'
 import { MisHabilidades } from '../componentes/MisHabilidades'
 import { Preferencias } from '../componentes/Preferencias'
-import { Avatar } from '../componentes/ui/Avatar'
 import { Aviso } from '../componentes/ui/Aviso'
 import { BotonEnlace } from '../componentes/ui/Boton'
-import { Ficha } from '../componentes/ui/Ficha'
 import { Tarjeta } from '../componentes/ui/Tarjeta'
 import { TituloPagina } from '../componentes/ui/TituloPagina'
 
@@ -34,7 +32,7 @@ export function MiCuenta() {
 
   return (
     <section className="max-w-2xl">
-      <TituloPagina titulo={`Hola, ${usuario.nombre_visible}`} bajada="Los datos de tu cuenta." />
+      <TituloPagina titulo={`Hola, ${usuario.nombre_visible}`} />
 
       {usuario.estado_cuenta === 'pendiente_confirmacion' && (
         <Aviso tipo="info" className="mb-4">
@@ -42,14 +40,7 @@ export function MiCuenta() {
         </Aviso>
       )}
 
-      <Tarjeta className="flex flex-wrap items-center gap-4 p-6">
-        <Avatar nombre={usuario.nombre_visible} tamano="grande" />
-        <dl className="mr-auto grid gap-0.5">
-          <dt className="text-xs text-tinta/65">Correo</dt>
-          <dd className="font-semibold">{usuario.correo}</dd>
-        </dl>
-        {verificacion?.verificado && <Ficha>Identidad verificada</Ficha>}
-      </Tarjeta>
+      <MiPerfil verificado={Boolean(verificacion?.verificado)} />
 
       {verificacion && !verificacion.verificado && (
         <Tarjeta variante="oceano" className="mt-4 p-6">
@@ -62,7 +53,6 @@ export function MiCuenta() {
           </BotonEnlace>
         </Tarjeta>
       )}
-      {activa && <MiPerfil />}
       {verificacion && <MisHabilidades verificado={verificacion.verificado} />}
       {activa && <Preferencias />}
       {activa && <Bloqueados />}

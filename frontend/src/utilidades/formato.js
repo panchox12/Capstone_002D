@@ -12,8 +12,18 @@ export function fechaCorta(iso) {
   return new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+// Mes y año, para fechas donde el dia no aporta: "septiembre de 2026".
+export function mesYAno(iso) {
+  return new Date(iso).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })
+}
+
 export function fechaYHora(iso) {
   return new Date(iso).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+// Para comparar textos sin importar tildes ni mayusculas.
+export function sinTildes(texto) {
+  return texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 }
 
 const MILISEGUNDOS_POR_DIA = 24 * 60 * 60 * 1000
