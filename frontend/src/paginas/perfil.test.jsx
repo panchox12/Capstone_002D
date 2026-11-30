@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -76,6 +76,11 @@ function cuerpoDe(fetchFalso, metodo, final) {
   return JSON.parse(opciones.body)
 }
  
+async function elegirTema(usuario, texto, nombre) {
+  await usuario.type(await screen.findByLabelText('Tema'), texto)
+  await usuario.click(screen.getByRole('option', { name: nombre }))
+}
+
 afterEach(() => localStorage.clear())
  
 describe('mis habilidades', () => {
@@ -88,7 +93,7 @@ describe('mis habilidades', () => {
     abrirEn('/mi-cuenta')
  
     expect(await screen.findByText('Todavía no ofreces ninguna habilidad.')).toBeInTheDocument()
-    await usuario.selectOptions(await screen.findByLabelText('Tema'), 'Álgebra')
+    await elegirTema(usuario, 'algebra', 'Álgebra')
     const campoPrecio = screen.getByLabelText(/Precio por bloque de 15 minutos/)
     await usuario.clear(campoPrecio)
     await usuario.type(campoPrecio, '2')
@@ -100,14 +105,54 @@ describe('mis habilidades', () => {
  
   it('no deja elegir un tema que ya se ofrece', async () => {
     conSesion({ 'GET /habilidades/mias': () => respuestaJson([habilidad()]) })
+    const usuario = userEvent.setup()
     abrirEn('/mi-cuenta')
- 
-    const selector = await screen.findByLabelText('Tema')
- 
-    expect(within(selector).getByRole('option', { name: 'Álgebra' })).toBeDisabled()
-    expect(within(selector).getByRole('option', { name: 'Cálculo' })).toBeEnabled()
+
+    await usuario.click(await screen.findByLabelText('Tema'))
+
+    const ofrecida = screen.getByRole('option', { name: 'Álgebra, ya lo ofreces' })
+    expect(ofrecida).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('option', { name: 'Cálculo' })).toHaveAttribute('aria-disabled', 'false')
+    await usuario.click(ofrecida)
+    expect(screen.getByLabelText('Tema')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Publicar habilidad' })).toBeDisabled()
   })
- 
+
+  it('el buscador de tema filtra por nombre o materia, sin importar las tildes', async () => {
+    conSesion({ 'GET /habilidades/mias': () => respuestaJson([]) })
+    const usuario = userEvent.setup()
+    abrirEn('/mi-cuenta')
+
+    const campo = await screen.findByLabelText('Tema')
+    await usuario.type(campo, 'calculo')
+    expect(screen.getAllByRole('option').map((o) => o.getAttribute('aria-label'))).toEqual(['Cálculo'])
+
+    await usuario.clear(campo)
+    await usuario.type(campo, 'MATEMATICAS')
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+
+    await usuario.clear(campo)
+    await usuario.type(campo, 'cocina')
+    expect(screen.queryByRole('option')).not.toBeInTheDocument()
+    expect(screen.getByText('No hay temas que coincidan con tu búsqueda.')).toBeInTheDocument()
+  })
+
+  it('el tema se elige con el teclado y al volver a escribir se descarta', async () => {
+    conSesion({ 'GET /habilidades/mias': () => respuestaJson([habilidad()]) })
+    const usuario = userEvent.setup()
+    abrirEn('/mi-cuenta')
+
+    const campo = await screen.findByLabelText('Tema')
+    await usuario.click(campo)
+    // Algebra ya se ofrece: la flecha se la salta
+    await usuario.keyboard('{ArrowDown}{Enter}')
+    expect(campo).toHaveValue('Cálculo')
+    expect(screen.getByRole('button', { name: 'Publicar habilidad' })).toBeEnabled()
+
+    await usuario.type(campo, 'x')
+    expect(screen.getByRole('button', { name: 'Publicar habilidad' })).toBeDisabled()
+  })
+
   it('pausa una habilidad y la puede volver a publicar', async () => {
     const fetchFalso = conSesion({
       'GET /habilidades/mias': () => respuestaJson([habilidad()]),
@@ -149,7 +194,7 @@ describe('mis habilidades', () => {
     const usuario = userEvent.setup()
     abrirEn('/mi-cuenta')
  
-    await usuario.selectOptions(await screen.findByLabelText('Tema'), 'Álgebra')
+    await elegirTema(usuario, 'algebra', 'Álgebra')
     await usuario.click(screen.getByRole('button', { name: 'Publicar habilidad' }))
  
     expect(await screen.findByText('Ya ofreces este tema')).toBeInTheDocument()
@@ -165,57 +210,65 @@ describe('mis habilidades', () => {
 })
  
 describe('mi perfil', () => {
-  it('guarda la biografia y el alias', async () => {
+  it('guarda la biografia y no ofrece cambiar el enlace', async () => {
     const fetchFalso = conSesion({
       'GET /habilidades/mias': () => respuestaJson([]),
       'PATCH /perfiles/mio': (opciones) =>
-        respuestaJson(perfil({ usuario_id: USUARIO_ANA.id, ...JSON.parse(opciones.body) })),
+        respuestaJson(perfil({ usuario_id: USUARIO_ANA.id, enlace_personalizado: null, ...JSON.parse(opciones.body) })),
     })
     const usuario = userEvent.setup()
     abrirEn('/mi-cuenta')
  
-    await usuario.type(await screen.findByLabelText('Cómo te presentas'), 'Estudio pedagogía')
-    await usuario.type(screen.getByLabelText('Enlace de tu perfil'), 'Ana-Lopez')
+    await usuario.click(await screen.findByRole('button', { name: 'Editar perfil' }))
+    await usuario.type(screen.getByLabelText('Cómo te presentas'), 'Estudio pedagogía')
+    expect(screen.queryByLabelText('Enlace de tu perfil')).not.toBeInTheDocument()
     await usuario.click(screen.getByRole('button', { name: 'Guardar perfil' }))
  
     expect(await screen.findByText('Guardamos tu perfil.')).toBeInTheDocument()
-    expect(cuerpoDe(fetchFalso, 'PATCH', '/perfiles/mio')).toEqual({
-      biografia: 'Estudio pedagogía',
-      enlace_personalizado: 'ana-lopez',
-    })
-    expect(screen.getByRole('link', { name: 'Ver mi perfil público' })).toHaveAttribute('href', '/u/ana-lopez')
+    expect(cuerpoDe(fetchFalso, 'PATCH', '/perfiles/mio')).toEqual({ biografia: 'Estudio pedagogía' })
+    expect(screen.getByRole('link', { name: 'Ver mi perfil público' })).toHaveAttribute('href', `/u/${USUARIO_ANA.id}`)
   })
  
-  it('sin alias no lo envia, porque la API no permite dejarlo vacio', async () => {
-    const fetchFalso = conSesion({
-      'GET /habilidades/mias': () => respuestaJson([]),
-      'PATCH /perfiles/mio': () => respuestaJson(perfil({ usuario_id: USUARIO_ANA.id, enlace_personalizado: null })),
-    })
-    const usuario = userEvent.setup()
-    abrirEn('/mi-cuenta')
- 
-    await screen.findByLabelText('Cómo te presentas')
-    await usuario.click(screen.getByRole('button', { name: 'Guardar perfil' }))
- 
-    await screen.findByText('Guardamos tu perfil.')
-    expect(cuerpoDe(fetchFalso, 'PATCH', '/perfiles/mio')).toEqual({ biografia: '' })
-  })
- 
-  it('muestra el aviso si el alias ya esta tomado', async () => {
+  it('si falla al guardar muestra el error y no pierde lo escrito', async () => {
     conSesion({
       'GET /habilidades/mias': () => respuestaJson([]),
-      'PATCH /perfiles/mio': () => respuestaJson({ detail: 'Ese enlace ya esta tomado por otro usuario' }, 409),
+      'PATCH /perfiles/mio': () => respuestaJson({ detail: 'No se pudo guardar' }, 500),
     })
     const usuario = userEvent.setup()
     abrirEn('/mi-cuenta')
- 
-    await usuario.type(await screen.findByLabelText('Enlace de tu perfil'), 'rodrigo')
+
+    await usuario.click(await screen.findByRole('button', { name: 'Editar perfil' }))
+    await usuario.type(screen.getByLabelText('Cómo te presentas'), 'Estudio pedagogía')
     await usuario.click(screen.getByRole('button', { name: 'Guardar perfil' }))
- 
-    expect(await screen.findByText('Ese enlace ya esta tomado por otro usuario')).toBeInTheDocument()
+
+    expect(await screen.findByText('No se pudo guardar')).toBeInTheDocument()
+    expect(screen.getByLabelText('Cómo te presentas')).toHaveValue('Estudio pedagogía')
   })
 })
- 
+
+describe('datos de mi perfil', () => {
+  it('muestra los datos y deja el formulario cerrado hasta editar', async () => {
+    conSesion({
+      'GET /habilidades/mias': () => respuestaJson([]),
+      [`GET /perfiles/${USUARIO_ANA.id}`]: () =>
+        respuestaJson(perfil({ usuario_id: USUARIO_ANA.id, biografia: 'Estudio pedagogía', total_evaluaciones: 5 })),
+    })
+    const usuario = userEvent.setup()
+    abrirEn('/mi-cuenta')
+
+    expect(await screen.findByText('Estudio pedagogía')).toBeInTheDocument()
+    expect(screen.getByText('★ 4,7 · 5 sesiones valoradas')).toBeInTheDocument()
+    expect(screen.getByText('En Cachai desde septiembre de 2026')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Cómo te presentas')).not.toBeInTheDocument()
+
+    // Cancelar descarta lo escrito
+    await usuario.click(screen.getByRole('button', { name: 'Editar perfil' }))
+    await usuario.type(screen.getByLabelText('Cómo te presentas'), ' y más')
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.getByText('Estudio pedagogía')).toBeInTheDocument()
+  })
+})
+
 describe('perfil publico', () => {
   it('un visitante ve al tutor y se le pide ingresar para pedir ayuda', async () => {
     simularApi({ 'GET /perfiles/rodrigo': () => respuestaJson(perfil()) })
