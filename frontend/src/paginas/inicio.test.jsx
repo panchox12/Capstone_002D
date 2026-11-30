@@ -124,6 +124,20 @@ describe('inicio con actividad', () => {
     expect(await screen.findByText(/Todavía no tienes sesiones/)).toBeInTheDocument()
     expect(await screen.findByText(/Todavía no tienes valoraciones/)).toBeInTheDocument()
   })
+
+  it('con pocas valoraciones no muestra el promedio, igual que el perfil público', async () => {
+    conSesion({
+      'GET /solicitudes/recibidas': () => respuestaJson([]),
+      'GET /solicitudes/enviadas': () => respuestaJson([]),
+      'GET /sesiones': () => respuestaJson([]),
+      [`GET /perfiles/${ANA.id}`]: () => respuestaJson({ ...PERFIL_ANA, total_evaluaciones: 3 }),
+    })
+
+    abrirEn('/')
+
+    expect(await screen.findByText(/Llevas 3 valoraciones/)).toBeInTheDocument()
+    expect(screen.queryByText('4,7')).not.toBeInTheDocument()
+  })
 })
 
 describe('sugerencias del buscador', () => {

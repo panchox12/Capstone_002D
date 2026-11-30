@@ -4,6 +4,7 @@ import { obtenerSesiones } from '../api/sesiones'
 import { obtenerEnviadas, obtenerRecibidas, responderSolicitud } from '../api/solicitudes'
 import { useSaldo } from '../saldo/useSaldo'
 import { useSesion } from '../sesion/useSesion'
+import { MINIMO_VALORACIONES } from '../componentes/Reputacion'
 import { TarjetaVideo } from '../componentes/TarjetaVideo'
 import { Avatar } from '../componentes/ui/Avatar'
 import { Aviso } from '../componentes/ui/Aviso'
@@ -160,6 +161,11 @@ function TarjetaReputacion({ perfil }) {
       {perfil.total_evaluaciones === 0 ? (
         <p className="text-[12.5px] text-tinta/65">
           Todavía no tienes valoraciones. Aparecen cuando alguien califica una sesión contigo.
+        </p>
+      ) : perfil.total_evaluaciones < MINIMO_VALORACIONES ? (
+        <p className="text-[12.5px] text-tinta/65">
+          Llevas {plural(perfil.total_evaluaciones, 'valoración', 'valoraciones')}. Tu promedio se muestra desde
+          la {MINIMO_VALORACIONES}.ª, igual que en tu perfil público.
         </p>
       ) : (
         <p className="flex items-baseline gap-2">

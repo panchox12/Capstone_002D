@@ -1,7 +1,7 @@
 import { plural } from '../utilidades/formato'
 
 // Igual al valor inicial de sesiones_minimas_para_estrellas.
-const MINIMO_VALORACIONES = 5
+export const MINIMO_VALORACIONES = 5
 
 // Reputacion de un perfil. La usan el perfil publico y Mi cuenta.
 export function Reputacion({ perfil }) {
