@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { buscarEspecialistas } from '../api/busqueda'
 import { enviarSolicitud } from '../api/solicitudes'
 import { FormularioSolicitud } from '../componentes/FormularioSolicitud'
@@ -14,6 +14,9 @@ import { Tarjeta } from '../componentes/ui/Tarjeta'
 import { TituloPagina } from '../componentes/ui/TituloPagina'
 import { plural } from '../utilidades/formato'
  
+// Igual al minimo que acepta GET /buscar.
+const LARGO_MINIMO = 3
+
 function Reputacion({ resultado }) {
   if (resultado.reputacion_promedio === null) {
     return <span className="text-xs text-tinta/65">Usuario nuevo</span>
@@ -70,17 +73,37 @@ function TarjetaResultado({ resultado, duda, alEnviar }) {
   )
 }
  
-export function Buscar() {
+function Buscador({ tema }) {
   const { token } = useSesion()
   const { actualizar } = useSaldo()
   const navegar = useNavigate()
-  const [duda, setDuda] = useState('')
+  const [duda, setDuda] = useState(tema)
   const [soloEnLinea, setSoloEnLinea] = useState(false)
   const [resultados, setResultados] = useState(null)
   const [buscada, setBuscada] = useState('')
-  const [cargando, setCargando] = useState(false)
+  const [cargando, setCargando] = useState(Boolean(tema))
   const [error, setError] = useState(null)
  
+  // Desde un tema del catalogo se busca de inmediato. El nombre del tema no se copia
+  // al mensaje para el tutor, porque no es la duda de la persona.
+  useEffect(() => {
+    if (!tema) return undefined
+    let vigente = true
+    buscarEspecialistas(token, { duda: tema })
+      .then((respuesta) => {
+        if (vigente) setResultados(respuesta.resultados)
+      })
+      .catch((e) => {
+        if (vigente) setError(e.message)
+      })
+      .finally(() => {
+        if (vigente) setCargando(false)
+      })
+    return () => {
+      vigente = false
+    }
+  }, [tema, token])
+
   async function buscar(evento) {
     evento.preventDefault()
     setError(null)
@@ -134,7 +157,7 @@ export function Buscar() {
             />
             Solo personas en línea
           </label>
-          <Boton type="submit" disabled={cargando || duda.trim().length < 3} className="ml-auto">
+          <Boton type="submit" disabled={cargando || duda.trim().length < LARGO_MINIMO} className="ml-auto">
             {cargando ? 'Buscando…' : 'Buscar'}
           </Boton>
         </div>
@@ -166,4 +189,11 @@ export function Buscar() {
       )}
     </section>
   )
+}
+
+// Con /buscar?tema=Álgebra llega buscando ese tema. La clave reinicia la pagina si el tema cambia.
+export function Buscar() {
+  const [parametros] = useSearchParams()
+  const tema = parametros.get('tema')?.trim().slice(0, 200) ?? ''
+  return <Buscador key={tema} tema={tema.length >= LARGO_MINIMO ? tema : ''} />
 }

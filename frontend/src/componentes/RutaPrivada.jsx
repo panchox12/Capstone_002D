@@ -17,7 +17,7 @@ export function RutaPrivada() {
     )
   }
   if (!usuario) {
-    return <Navigate to="/ingresar" replace state={{ desde: ubicacion.pathname }} />
+    return <Navigate to="/ingresar" replace state={{ desde: ubicacion.pathname + ubicacion.search }} />
   }
   return <Outlet />
 }

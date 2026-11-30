@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { obtenerCatalogo } from '../api/temas'
 import { Aviso } from '../componentes/ui/Aviso'
 import { Ficha } from '../componentes/ui/Ficha'
@@ -40,7 +41,7 @@ export function Catalogo() {
 
   return (
     <section>
-      <TituloPagina titulo="Temas" bajada="Estos son los temas en los que puedes pedir ayuda." />
+      <TituloPagina titulo="Temas" bajada="Elige un tema para ver quién te puede ayudar." />
       <div className="grid gap-4 md:grid-cols-2">
         {temas.map((area) => (
           <Tarjeta key={area.id} como="article" className="p-6">
@@ -51,7 +52,12 @@ export function Catalogo() {
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {materia.hijos.map((tema) => (
                     <li key={tema.id}>
-                      <Ficha>{tema.nombre}</Ficha>
+                      <Link
+                        to={`/buscar?${new URLSearchParams({ tema: tema.nombre })}`}
+                        className="inline-flex rounded-full"
+                      >
+                        <Ficha className="transition-colors hover:bg-celeste-medio">{tema.nombre}</Ficha>
+                      </Link>
                     </li>
                   ))}
                 </ul>
