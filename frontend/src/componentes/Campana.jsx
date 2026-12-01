@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { marcarLeida, marcarTodasLeidas, obtenerNotificaciones } from '../api/notificaciones'
 import { useSesion } from '../sesion/useSesion'
-import { tocar } from '../sonido/sonidos'
 import { Boton } from './ui/Boton'
 
 // La campana se revisa cada 30 segundos, igual que el latido de presencia.
@@ -33,7 +32,6 @@ export function Campana() {
   const navegar = useNavigate()
   const [bandeja, setBandeja] = useState(null)
   const [abierta, setAbierta] = useState(false)
-  const anteriores = useRef(null)
   const caja = useRef(null)
 
   const cargar = useCallback(
@@ -50,12 +48,6 @@ export function Campana() {
     return () => clearInterval(revision)
   }, [cargar])
 
-  // Suena solo cuando llegan avisos nuevos, no al abrir la página
-  useEffect(() => {
-    if (!bandeja) return
-    if (anteriores.current !== null && bandeja.no_leidas > anteriores.current) tocar('aviso')
-    anteriores.current = bandeja.no_leidas
-  }, [bandeja])
 
   // El panel se cierra al tocar fuera o con Escape
   useEffect(() => {

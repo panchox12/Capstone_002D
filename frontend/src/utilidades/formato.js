@@ -36,3 +36,10 @@ export function diasHasta(iso, ahora = Date.now()) {
 export function plural(cantidad, singular, varios) {
   return `${cantidad} ${cantidad === 1 ? singular : varios}`
 }
+// 290 segundos -> "4:50"; 3 horas o mas -> "3 h 5 min".
+export function tiempoRestante(segundos) {
+  if (segundos >= 3600) {
+    return `${Math.floor(segundos / 3600)} h ${Math.floor((segundos % 3600) / 60)} min`
+  }
+  return `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`
+}

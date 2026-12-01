@@ -13,6 +13,41 @@ import { Ficha } from '../componentes/ui/Ficha'
 import { Tarjeta } from '../componentes/ui/Tarjeta'
 import { TituloPagina } from '../componentes/ui/TituloPagina'
 import { plural } from '../utilidades/formato'
+
+// Dudas de ejemplo para quien no sabe como empezar. Cubren temas distintos del catalogo.
+const SUGERENCIAS = [
+  'Se me corta la luz cuando prendo el hervidor',
+  'No entiendo cómo factorizar por agrupación',
+  'Me gotea la llave del lavamanos',
+  'Mi Python dice que la lista está fuera de rango',
+  'Cómo hago un gráfico en Excel con dos columnas',
+  'No entendí el final de una película',
+  'Necesito ordenar las ideas de un informe',
+  'Cómo se calcula el área de un círculo',
+  'Quiero practicar inglés para una entrevista',
+  'El computador se pone lento al prender',
+]
+
+function Sugerencias({ titulo, alElegir }) {
+  return (
+    <div className="mt-6">
+      <p className="mb-2.5 text-sm font-semibold">{titulo}</p>
+      <ul className="flex flex-wrap gap-2">
+        {SUGERENCIAS.map((texto) => (
+          <li key={texto}>
+            <button
+              type="button"
+              onClick={() => alElegir(texto)}
+              className="rounded-full border border-bruma bg-white px-3.5 py-1.5 text-[12.5px] text-tinta hover:border-oceano hover:text-oceano"
+            >
+              {texto}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
  
 // Igual al minimo que acepta GET /buscar.
 const LARGO_MINIMO = 3
@@ -104,19 +139,29 @@ function Buscador({ tema }) {
     }
   }, [tema, token])
 
-  async function buscar(evento) {
-    evento.preventDefault()
+  async function ejecutar(texto) {
     setError(null)
     setCargando(true)
     try {
-      const respuesta = await buscarEspecialistas(token, { duda: duda.trim(), soloEnLinea })
+      const respuesta = await buscarEspecialistas(token, { duda: texto, soloEnLinea })
       setResultados(respuesta.resultados)
-      setBuscada(duda.trim())
+      setBuscada(texto)
     } catch (e) {
       setError(e.message)
     } finally {
       setCargando(false)
     }
+  }
+
+  function buscar(evento) {
+    evento.preventDefault()
+    ejecutar(duda.trim())
+  }
+
+  // Una sugerencia se escribe en el campo y se busca de inmediato
+  function elegirSugerencia(texto) {
+    setDuda(texto)
+    ejecutar(texto)
   }
  
   async function pedirAyuda(resultado, mensaje) {
@@ -169,10 +214,15 @@ function Buscador({ tema }) {
         </Aviso>
       )}
  
+      {resultados === null && !cargando && <Sugerencias titulo="¿No sabes cómo empezar? Prueba con una de estas:" alElegir={elegirSugerencia} />}
+
       {resultados && resultados.length === 0 && (
-        <Aviso tipo="neutro" className="mt-6">
-          No encontramos a nadie para esa duda. Prueba contándola de otra forma.
-        </Aviso>
+        <>
+          <Aviso tipo="neutro" className="mt-6">
+            No encontramos a nadie para esa duda. Prueba contándola de otra forma.
+          </Aviso>
+          <Sugerencias titulo="O mira lo que otras personas preguntan:" alElegir={elegirSugerencia} />
+        </>
       )}
  
       {resultados && resultados.length > 0 && (
