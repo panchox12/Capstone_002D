@@ -8,19 +8,33 @@ import { Boton, BotonEnlace } from '../componentes/ui/Boton'
 import { Ficha } from '../componentes/ui/Ficha'
 import { Tarjeta } from '../componentes/ui/Tarjeta'
 import { TituloPagina } from '../componentes/ui/TituloPagina'
+import { ESTADOS_SESION } from '../sala/tiempo'
 import { plural } from '../utilidades/formato'
  
 // Cada cuanto se vuelven a pedir las solicitudes para ver respuestas nuevas.
 const MILISEGUNDOS_ENTRE_REVISIONES = 15_000
 
-// Una aceptada sigue arriba este rato, mientras la sala esta abierta; despues pasa a cerradas.
+// Si no llega el estado de la sesion, una aceptada sigue arriba este rato y despues pasa a cerradas.
 const MINUTOS_ACEPTADA_A_LA_VISTA = 30
+
+// Estados de la sesion en que todavia se puede entrar a la sala.
+const SESION_ABIERTA = ['esperando', 'en_curso']
 
 function estaAbierta(solicitud, ahora = Date.now()) {
   if (solicitud.estado === 'pendiente') return true
   if (solicitud.estado !== 'aceptada') return false
+  // Una aceptada sigue abierta mientras su sesion siga abierta.
+  if (solicitud.sesion_estado) return SESION_ABIERTA.includes(solicitud.sesion_estado)
   if (!solicitud.fecha_resolucion) return true
   return ahora - new Date(solicitud.fecha_resolucion).getTime() < MINUTOS_ACEPTADA_A_LA_VISTA * 60_000
+}
+
+// Una aceptada cuya sesion ya cerro muestra como termino la sesion.
+function estadoVisible(solicitud) {
+  if (solicitud.estado === 'aceptada' && !estaAbierta(solicitud)) {
+    return ESTADOS_SESION[solicitud.sesion_estado] ?? ESTADOS.aceptada
+  }
+  return ESTADOS[solicitud.estado]
 }
  
 const ESTADOS = {
@@ -41,7 +55,7 @@ function tiempoRestante(segundos) {
  
 function TarjetaSolicitud({ solicitud, rol, segundosPasados, alResponder, ocupada }) {
   const otra = rol === 'tutor' ? solicitud.aprendiz : solicitud.tutor
-  const estado = ESTADOS[solicitud.estado]
+  const estado = estadoVisible(solicitud)
   const pendiente = solicitud.estado === 'pendiente'
   const restantes = Math.max(0, solicitud.segundos_restantes - segundosPasados)
  
@@ -75,8 +89,12 @@ function TarjetaSolicitud({ solicitud, rol, segundosPasados, alResponder, ocupad
           </Boton>
         </div>
       )}
-      {solicitud.estado === 'aceptada' && (
-        <BotonEnlace to="/sesiones" tamano="chico" className="mt-4">
+      {solicitud.estado === 'aceptada' && estaAbierta(solicitud) && (
+        <BotonEnlace
+          to={solicitud.sesion_id ? `/sesiones/${solicitud.sesion_id}` : '/sesiones'}
+          tamano="chico"
+          className="mt-4"
+        >
           Ir a la sala
         </BotonEnlace>
       )}

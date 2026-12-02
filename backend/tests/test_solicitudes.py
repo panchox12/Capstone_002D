@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 from app.modelos.habilidad import EstadoHabilidad
 from app.modelos.lote_tokens import OrigenLote, TipoSaldo
 from app.modelos.retencion import EstadoRetencion, Retencion
+from app.modelos.sesion import Sesion
 from app.modelos.solicitud import EstadoSolicitud, ModalidadSolicitud, Solicitud
 from app.modelos.usuario import Usuario
-from app.servicios import habilidades, presencia, solicitudes, temas, tokens
+from app.servicios import habilidades, presencia, sesiones, solicitudes, temas, tokens
 from tests.utilidades import cabecera, crear_usuario
 
 pytestmark = pytest.mark.usefixtures("parametros_iniciales")
@@ -284,6 +285,28 @@ def test_flujo_completo_por_la_api(cliente_db: TestClient, db_prueba: Session, a
 
     mias = cliente_db.get("/solicitudes/enviadas", headers=cabecera(aprendiz)).json()
     assert mias[0]["estado"] == "aceptada"
+    assert mias[0]["sesion_estado"] == "esperando"
+    assert mias[0]["sesion_id"] == aceptada.json()["sesion_id"] is not None
+
+
+def test_la_solicitud_informa_en_que_termino_su_sesion(
+    cliente_db: TestClient, db_prueba: Session, redis_falso, aprendiz, tutor, habilidad
+) -> None:
+    solicitud = solicitudes.enviar(db_prueba, redis_falso, aprendiz.id, habilidad.id, "Me ayudas?")
+    pendiente = cliente_db.get("/solicitudes/enviadas", headers=cabecera(aprendiz)).json()[0]
+    assert pendiente["sesion_id"] is None
+    assert pendiente["sesion_estado"] is None
+
+    solicitudes.aceptar(db_prueba, tutor.id, solicitud.id)
+    sesion = db_prueba.scalars(select(Sesion).where(Sesion.solicitud_id == solicitud.id)).one()
+    sesiones.terminar(db_prueba, sesion, "prueba")
+    db_prueba.commit()
+
+    for ruta, quien in (("/solicitudes/enviadas", aprendiz), ("/solicitudes/recibidas", tutor)):
+        fila = cliente_db.get(ruta, headers=cabecera(quien)).json()[0]
+        assert fila["estado"] == "aceptada"
+        assert fila["sesion_id"] == str(sesion.id)
+        assert fila["sesion_estado"] == "terminada"
 
 
 def test_sin_saldo_la_api_explica_cuanto_falta(cliente_db: TestClient, db_prueba: Session, habilidad) -> None:

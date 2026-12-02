@@ -82,6 +82,34 @@ describe('solicitudes cerradas', () => {
     expect(screen.getByText('Enviadas cerradas (1)')).toBeInTheDocument()
     expect(screen.getByText('No tienes solicitudes esperando respuesta.')).toBeInTheDocument()
   })
+
+  it('una aceptada pasa a cerradas apenas termina su sesión y muestra cómo terminó', async () => {
+    const enviada = (cambios) =>
+      solicitud({ estado: 'aceptada', aprendiz: ANA, tutor: RODRIGO, fecha_resolucion: HACE_CINCO_MINUTOS, ...cambios })
+    conSesion({
+      'GET /solicitudes/recibidas': () => respuestaJson([]),
+      'GET /solicitudes/enviadas': () =>
+        respuestaJson([
+          enviada({ id: 'sol-1', tema_nombre: 'Álgebra', sesion_id: 'ses-1', sesion_estado: 'en_curso' }),
+          enviada({ id: 'sol-2', tema_nombre: 'Cálculo', sesion_id: 'ses-2', sesion_estado: 'terminada' }),
+          enviada({ id: 'sol-3', tema_nombre: 'Redacción', sesion_id: 'ses-3', sesion_estado: 'cancelada' }),
+        ]),
+    })
+
+    abrirEn('/solicitudes')
+
+    const abierta = (await screen.findByText(/Álgebra/)).closest('article')
+    expect(within(abierta).getByText('Aceptada')).toBeInTheDocument()
+    expect(within(abierta).getByRole('link', { name: 'Ir a la sala' })).toHaveAttribute('href', '/sesiones/ses-1')
+
+    const cerradas = screen.getByText('Enviadas cerradas (2)').closest('details')
+    const terminada = within(cerradas).getByText(/Cálculo/).closest('article')
+    expect(within(terminada).getByText('Terminada')).toBeInTheDocument()
+    expect(within(terminada).queryByRole('link', { name: 'Ir a la sala' })).not.toBeInTheDocument()
+    const cancelada = within(cerradas).getByText(/Redacción/).closest('article')
+    expect(within(cancelada).getByText('Cancelada')).toBeInTheDocument()
+    expect(within(cancelada).queryByRole('link', { name: 'Ir a la sala' })).not.toBeInTheDocument()
+  })
 })
 
 describe('sesiones cerradas', () => {

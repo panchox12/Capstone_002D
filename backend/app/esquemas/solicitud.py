@@ -5,6 +5,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.modelos.sesion import EstadoSesion
 from app.modelos.solicitud import LARGO_MAXIMO_MENSAJE, EstadoSolicitud, ModalidadSolicitud
 
 
@@ -40,3 +41,6 @@ class SolicitudLeer(BaseModel):
     fecha_resolucion: datetime | None
     # Lo calcula el servidor; el navegador solo lo muestra.
     segundos_restantes: int
+    # La sesion que abrio al aceptarse y en que va; None mientras no se acepte.
+    sesion_id: uuid.UUID | None = None
+    sesion_estado: EstadoSesion | None = None
