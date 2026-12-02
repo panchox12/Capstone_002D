@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.modelos.habilidad import EstadoHabilidad, HabilidadOfrecida
 from app.modelos.retencion import Retencion
+from app.modelos.sesion import Sesion
 from app.modelos.solicitud import EstadoSolicitud, ModalidadSolicitud, Solicitud
 from app.modelos.tema import Tema
 from app.modelos.usuario import EstadoCuenta, Usuario
@@ -302,11 +303,13 @@ def listar(db: Session, usuario_id: uuid.UUID, rol: str, limite: int = 50) -> li
     columna = Solicitud.aprendiz_id if rol == "aprendiz" else Solicitud.tutor_id
 
     sentencia = (
-        select(Solicitud, Tema.nombre, aprendiz, tutor)
+        select(Solicitud, Tema.nombre, aprendiz, tutor, Sesion.id, Sesion.estado)
         .join(HabilidadOfrecida, HabilidadOfrecida.id == Solicitud.habilidad_id)
         .join(Tema, Tema.id == HabilidadOfrecida.tema_id)
         .join(aprendiz, aprendiz.id == Solicitud.aprendiz_id)
         .join(tutor, tutor.id == Solicitud.tutor_id)
+        # La sesion que abrio, si fue aceptada; asi se sabe si ya termino.
+        .outerjoin(Sesion, Sesion.solicitud_id == Solicitud.id)
         .where(columna == usuario_id)
         .order_by(Solicitud.fecha_envio.desc())
         .limit(limite)
@@ -319,11 +322,13 @@ def detalle(db: Session, usuario_id: uuid.UUID, solicitud_id: uuid.UUID) -> tupl
     aprendiz = aliased(Usuario)
     tutor = aliased(Usuario)
     fila = db.execute(
-        select(Solicitud, Tema.nombre, aprendiz, tutor)
+        select(Solicitud, Tema.nombre, aprendiz, tutor, Sesion.id, Sesion.estado)
         .join(HabilidadOfrecida, HabilidadOfrecida.id == Solicitud.habilidad_id)
         .join(Tema, Tema.id == HabilidadOfrecida.tema_id)
         .join(aprendiz, aprendiz.id == Solicitud.aprendiz_id)
         .join(tutor, tutor.id == Solicitud.tutor_id)
+        # La sesion que abrio, si fue aceptada; asi se sabe si ya termino.
+        .outerjoin(Sesion, Sesion.solicitud_id == Solicitud.id)
         .where(
             Solicitud.id == solicitud_id,
             or_(Solicitud.aprendiz_id == usuario_id, Solicitud.tutor_id == usuario_id),

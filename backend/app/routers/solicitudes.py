@@ -24,7 +24,7 @@ VENCIDA = HTTPException(status.HTTP_409_CONFLICT, "Se acabo el tiempo para respo
 
 
 def _leer(fila: tuple) -> SolicitudLeer:
-    solicitud, tema_nombre, aprendiz, tutor = fila
+    solicitud, tema_nombre, aprendiz, tutor, sesion_id, sesion_estado = fila
     restantes = 0
     if solicitud.estado == EstadoSolicitud.PENDIENTE:
         restantes = max(0, int((solicitud.fecha_limite_respuesta - tokens.ahora()).total_seconds()))
@@ -41,6 +41,8 @@ def _leer(fila: tuple) -> SolicitudLeer:
         fecha_limite_respuesta=solicitud.fecha_limite_respuesta,
         fecha_resolucion=solicitud.fecha_resolucion,
         segundos_restantes=restantes,
+        sesion_id=sesion_id,
+        sesion_estado=sesion_estado,
     )
 
 
